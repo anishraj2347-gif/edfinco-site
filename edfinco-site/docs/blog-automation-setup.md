@@ -155,32 +155,19 @@ confirmation email with their reference number (e.g. `EDF-7K3Q9M`).
 The form has two steps. **Step 1** asks for name, email, phone and the consent tick, and says:
 *"We'll use these details to contact you about your enquiry, even if you don't finish the next
 step."* **Step 2** asks for the study plans. If a student completes step 1 but not step 2 within
-30 minutes, the request becomes an **Incomplete** lead: the team is emailed, it appears under the
-*Incomplete* tab, and it's copied to the Sheet's **Partial** tab. If they finish later, it moves to
-*Submitted* (the Partial row is marked "Completed later"). Details typed before the student agrees
+30 minutes, the request becomes an **Incomplete** lead: the team is emailed and it appears under the
+*Incomplete* tab. If they finish later (or the team fills in their plans with **Edit details**
+after a call), it becomes a complete request. Details typed before the student agrees
 to be contacted are never saved: that keeps the partial leads consented under India's data
 protection law (DPDP Act). Ask your lawyer before changing that.
 
-### Google Sheet (free)
-Every request is copied to a Google Sheet you own, with two tabs: **Submitted** (finished the form)
-and **Partial** (left after step 1). Status and assignment changes update the row; deleting a
-request removes its rows.
-1. Create a Google Sheet (any name, e.g. "EdFinco consultation requests").
-2. *Extensions* → *Apps Script*. Delete the sample code and paste all of
-   `automation/google-sheet-apps-script.gs`.
-3. Make a long random secret (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`)
-   and paste it into the `SECRET` line. Save.
-4. *Deploy* → *New deployment* → type **Web app** → *Execute as*: **Me** → *Who has access*:
-   **Anyone** → *Deploy*. Approve the permissions (Google may warn the app isn't verified because
-   it's your own script: *Advanced* → *Go to …*). The script only asks for access to this one
-   spreadsheet. Copy the **Web app URL**.
-5. In your host's environment variables set `SHEETS_WEBHOOK_URL` (the URL) and
-   `SHEETS_WEBHOOK_SECRET` (the same secret), then redeploy.
-6. Dashboard → *Consultation requests* → **Copy all to Google Sheet** (copies anything from before).
-
-Only people you share the Sheet with can see it. "Anyone" in step 4 only means the website can
-reach the script; every change is refused without the secret. If you change the script later, use
-*Deploy* → *Manage deployments* → edit → *New version* so the URL stays the same.
+### Tasks (follow-ups)
+*Tasks* in the top bar is the team's to-do list: each task has a type (Call, WhatsApp, Email,
+Meeting, Documents, To-do), a due date (time optional), who it's for and optional notes, and can be
+linked to a consultation request (its **Follow-ups** card; adding, finishing or deleting a task is
+written to the request's history). Overdue tasks are red, the top-bar badge counts your overdue and
+due-today tasks, and everyone gets one email a morning (the first hourly check after 9 am India
+time) listing theirs. Someone who loses access has their open tasks moved to *Unassigned*.
 
 ## Team & access (`/admin/team`)
 - **Main admin** = `MAIN_ADMIN_EMAILS`. Always has access; the only account that can approve,

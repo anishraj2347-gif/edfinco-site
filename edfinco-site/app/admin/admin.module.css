@@ -418,7 +418,7 @@
 }
 .navLink {
   color: rgba(255, 255, 255, 0.85);
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: var(--r-full);
   font-size: 0.92rem;
   font-weight: 600;
@@ -564,6 +564,250 @@
 }
 .tl_system::before {
   background: #94a3b8 !important;
+}
+.tl_edit::before {
+  background: #d97706 !important;
+}
+.tl_task::before {
+  background: var(--emerald-bright) !important;
+}
+
+/* Tasks (follow-ups) */
+.navCount {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--gold);
+  color: var(--forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.navCountLate {
+  background: #dc2626;
+  color: var(--white);
+}
+.overdueText {
+  color: #9b1c1c;
+}
+.errorText {
+  color: #9b1c1c;
+  overflow-wrap: anywhere;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+}
+.commandBox {
+  min-height: 0;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+.tabAside {
+  margin-left: auto;
+  align-self: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--s-2);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.groupOverdue {
+  border-color: #f3c7c7;
+}
+.groupOverdue .groupTitle {
+  color: #9b1c1c;
+}
+.taskList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.taskRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.taskRow:last-child {
+  border-bottom: 0;
+}
+.taskCheck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  padding: 0;
+  border: 2px solid var(--emerald);
+  border-radius: 50%;
+  background: var(--white);
+  color: transparent;
+  cursor: pointer;
+}
+.taskCheck:hover {
+  background: var(--emerald-50);
+  color: var(--emerald);
+}
+.taskCheck:focus-visible {
+  outline: 3px solid var(--emerald);
+  outline-offset: 2px;
+  color: var(--emerald);
+}
+.taskRowOverdue .taskCheck {
+  border-color: #dc2626;
+}
+.taskRowDone .taskCheck {
+  background: var(--emerald);
+  color: var(--white);
+}
+.taskRowDone .taskCheck:hover {
+  background: var(--emerald-700);
+  color: var(--white);
+}
+.taskBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.taskTop {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.taskTitle {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.taskTitle:hover {
+  text-decoration: underline;
+}
+.taskRowDone .taskTitle {
+  color: var(--muted-soft);
+  text-decoration: line-through;
+}
+.taskDetails {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.taskMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 0.85rem;
+  color: var(--muted-soft);
+}
+.taskAction {
+  font-weight: 600;
+  color: var(--emerald-700);
+}
+.kind {
+  flex: none;
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.kind_call {
+  background: var(--emerald-50);
+  color: var(--emerald-700);
+}
+.kind_whatsapp {
+  background: #dcfce7;
+  color: #166534;
+}
+.kind_email {
+  background: #eef2ff;
+  color: #3730a3;
+}
+.kind_meeting {
+  background: #e0f2fe;
+  color: #075985;
+}
+.kind_documents {
+  background: var(--gold-50);
+  color: #8a5300;
+}
+.due,
+.dueToday,
+.dueOverdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dueToday {
+  background: var(--gold-50);
+  color: #8a5300;
+}
+.dueOverdue {
+  background: #fdecec;
+  color: #9b1c1c;
+}
+.disclosure {
+  margin-top: var(--s-3);
+}
+.disclosure summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--emerald-700);
+}
+.textareaSm {
+  min-height: 80px;
+}
+.flashRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.undoBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--emerald-700);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.missing {
+  color: #8a5300;
+  font-weight: 500;
+  font-style: italic;
 }
 .tlBody {
   margin: 4px 0 0;

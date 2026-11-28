@@ -4,6 +4,7 @@
 import { randomInt } from "node:crypto";
 import type { Db } from "./db";
 import { hashToken, newToken, TOKEN_RE, uuid, UUID_RE } from "./crypto";
+import type { LeadEdit } from "./lead-validation";
 
 export type LeadStatus = "new" | "contacted" | "in_progress" | "converted" | "not_interested" | "spam";
 
@@ -64,7 +65,7 @@ export interface LeadNoteRow {
   lead_id: string;
   at: Date;
   author: string;
-  kind: "note" | "status" | "assign" | "system";
+  kind: "note" | "status" | "assign" | "edit" | "task" | "system";
   body: string;
 }
 
@@ -276,6 +277,13 @@ export async function markPartial(db: Db, id: string): Promise<LeadRow | null> {
   return row;
 }
 
+/** Recent requests to pick from when linking a task (newest first; spam left out). */
+export function leadPicklist(db: Db): Promise<{ id: string; ref: string; student_name: string }[]> {
+  return db.query(
+    `SELECT id, ref, student_name FROM leads WHERE status <> 'spam' AND stage <> 'started' ORDER BY created_at DESC LIMIT 300`
+  );
+}
+
 export async function getLead(db: Db, id: string): Promise<LeadRow | null> {
   if (!UUID_RE.test(id)) return null;
   return one(await db.query<LeadRow>(`SELECT ${COLS} FROM leads WHERE id = $1`, [id]));
@@ -384,6 +392,60 @@ export async function assignLead(db: Db, id: string, email: string | null, actor
   ]);
   if (rows.length) await addNote(db, id, actor, "assign", email ? `Assigned to ${email}` : "Unassigned");
   return rows.length > 0;
+}
+
+/** The editable details, the label shown in the history, and the column each one is stored in. */
+const EDITABLE: { key: keyof LeadEdit; label: string; col: keyof LeadRow }[] = [
+  { key: "studentName", label: "Name", col: "student_name" },
+  { key: "email", label: "Email", col: "email" },
+  { key: "phone", label: "Phone", col: "phone" },
+  { key: "destination", label: "Destination", col: "destination" },
+  { key: "studyLevel", label: "Study level", col: "study_level" },
+  { key: "intake", label: "Intake", col: "intake" },
+  { key: "coBorrower", label: "Co-borrower", col: "co_borrower" },
+  { key: "message", label: "Message", col: "message" },
+];
+
+const shown = (v: string, max = 120) => (v ? `"${v.length > max ? `${v.slice(0, max)}…` : v}"` : "(blank)");
+
+/**
+ * The team correcting what the student typed (or filling in what they left out). Every change is
+ * written to the request's history with the old value, so a mistake can be put back. An incomplete
+ * request whose study plans are now all filled in becomes complete (no new team alert is sent).
+ */
+export async function updateLeadDetails(
+  db: Db,
+  id: string,
+  edit: LeadEdit,
+  actor: string
+): Promise<{ lead: LeadRow; changed: string[]; completed: boolean } | null> {
+  const before = await getLead(db, id);
+  if (!before) return null;
+  const changes = EDITABLE.filter((f) => before[f.col] !== edit[f.key]);
+  const completes = before.stage === "partial" && Boolean(edit.destination && edit.studyLevel && edit.intake);
+  if (!changes.length) return { lead: before, changed: [], completed: false };
+
+  const row = one(
+    await db.query<LeadRow>(
+      `UPDATE leads SET student_name = $2, email = $3, phone = $4, destination = $5, study_level = $6, intake = $7,
+         co_borrower = $8, message = $9, updated_at = now(),
+         was_partial = was_partial OR ($10::boolean AND stage = 'partial'),
+         completed_at = CASE WHEN $10::boolean AND stage = 'partial' THEN COALESCE(completed_at, now()) ELSE completed_at END,
+         stage = CASE WHEN $10::boolean AND stage = 'partial' THEN 'complete' ELSE stage END
+       WHERE id = $1 RETURNING ${COLS}`,
+      [id, edit.studentName, edit.email, edit.phone, edit.destination, edit.studyLevel, edit.intake, edit.coBorrower, edit.message, completes]
+    )
+  );
+  if (!row) return null;
+  const lines = changes.map((f) =>
+    f.key === "message"
+      ? `Message changed (was ${shown(before.message, 300)})`
+      : `${f.label}: ${shown(String(before[f.col]))} → ${shown(edit[f.key])}`
+  );
+  const completed = before.stage === "partial" && row.stage === "complete";
+  if (completed) lines.push("Their study plans are now filled in, so the request is complete.");
+  await addNote(db, id, actor, "edit", `Edited the details:\n${lines.join("\n")}`);
+  return { lead: row, changed: changes.map((f) => f.label), completed };
 }
 
 export function notesOf(db: Db, id: string): Promise<LeadNoteRow[]> {

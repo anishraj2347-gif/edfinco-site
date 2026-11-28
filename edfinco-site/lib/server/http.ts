@@ -26,6 +26,23 @@ export function seeOther(path: string): Response {
   return new Response(null, { status: 303, headers: { Location: safe, ...NO_STORE } });
 }
 
+/**
+ * Where to send someone after a form post: the dashboard page they came from (a `back` field,
+ * accepted only as an /admin/ path) with fresh message parameters, keeping its #anchor.
+ */
+export function adminBack(back: string | null | undefined, fallback: string, query: Record<string, string>): string {
+  const ok = (p: string) => /^\/admin(\/[A-Za-z0-9\-._~%/?=&#]*)?$/.test(p) && !p.includes("//");
+  const safe = back && ok(back) ? back : fallback;
+  const hashAt = safe.indexOf("#");
+  const hash = hashAt >= 0 ? safe.slice(hashAt) : "";
+  const [path, qs = ""] = (hashAt >= 0 ? safe.slice(0, hashAt) : safe).split("?", 2);
+  const params = new URLSearchParams(qs);
+  for (const k of ["msg", "error", "terror", "task", "edit"]) params.delete(k);
+  for (const [k, v] of Object.entries(query)) params.set(k, v);
+  const s = params.toString();
+  return `${path}${s ? `?${s}` : ""}${hash}`;
+}
+
 export function isSameOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");

@@ -15,6 +15,20 @@ export function istDate(d: Date): string {
   return new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The IST clock time of an instant, as HH:MM (24-hour). */
+export function istHHMM(d: Date): string {
+  return new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(11, 16);
+}
+
+/** The instant an IST calendar date (YYYY-MM-DD) and clock time (HH:MM) denote, or null if invalid. */
+export function istInstant(ymd: string, hhmm = "00:00"): Date | null {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const t = parseHHMM(hhmm);
+  if (!m || !t) return null;
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), t.h, t.m) - IST_OFFSET_MS);
+  return istDate(at) === ymd ? at : null; // rejects 2026-02-30 and the like
+}
+
 /** The hour (0–23) on the IST clock at instant `d`. */
 export function istHour(d: Date): number {
   return new Date(d.getTime() + IST_OFFSET_MS).getUTCHours();

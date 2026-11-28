@@ -5,6 +5,8 @@ import { guardAdminPost } from "@/lib/server/admin-guard";
 import { audit } from "@/lib/server/audit";
 import { methodNotAllowed, readForm, seeOther } from "@/lib/server/http";
 import { allow } from "@/lib/server/rate-limit";
+import { config } from "@/lib/server/config";
+import { LOCAL_ORIGIN_RE, runDevWorker } from "@/lib/server/dev-writer";
 import { clearWriter, fireRoutine, getWriter, recordTest, saveWriter } from "@/lib/server/writer-connection";
 
 export const runtime = "nodejs";
@@ -45,6 +47,15 @@ export async function POST(request: NextRequest): Promise<Response> {
       if (writer.source === "dashboard") await recordTest(g.db, fired.ok, detail, fired.ok ? fired.sessionUrl : null);
       await audit(g.db, who, fired.ok ? "writer_test_ok" : "writer_test_failed", null, fired.ok ? null : { error: detail.slice(0, 200) });
       return fired.ok ? back("msg=tested") : fail(`The test didn't go through: ${detail}`);
+    }
+    case "dev-run": {
+      // Local development only: run the stand-in writer (scripts/dev-worker.mjs) against this server.
+      if (config.isProd) return fail("The local test writer only runs on a development laptop.");
+      if (await getWriter(g.db)) return fail("A routine is connected, so drafts go to it instead of the local test writer.");
+      const origin = request.nextUrl.origin;
+      if (!LOCAL_ORIGIN_RE.test(origin)) return fail("The local test writer only runs against a localhost address.");
+      const summary = await runDevWorker(origin);
+      return back(`devrun=${encodeURIComponent(summary)}`);
     }
     default:
       return fail("Unknown action.");

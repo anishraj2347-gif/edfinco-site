@@ -7,6 +7,7 @@
 //  1. retries writer jobs that failed to start or got stuck (gives up after 3 attempts),
 //  2. sends "Published" emails for approved posts that have just gone live,
 //     and (always) retries consultation-request alerts + nudges the team about uncontacted ones,
+//     and once a day (from 9 am India time) emails everyone their overdue / due-today tasks,
 //  3. (automation on) moves unapproved posts whose slot passed to the next slot — nothing unapproved
 //     is ever published — and emails the admin,
 //  4. (automation on) sends a reminder when a waiting post is within 2 hours of its slot,
@@ -33,7 +34,7 @@ import { getSettings } from "./settings";
 import { reviewUrlFor, startDraftForSlot, writerGaveUp } from "./workflow";
 import { leadsNeedingAlert, leadsNeedingNudge, leadsToMarkPartial, markPartial } from "./leads";
 import { alertPartial, alertTeam, nudgeTeam } from "./lead-workflow";
-import { flushSheetQueue } from "./sheets";
+import { sendTaskDigests } from "./task-workflow";
 
 export interface TickResult {
   ran: boolean;
@@ -103,14 +104,15 @@ export async function runTick(source: string): Promise<TickResult> {
       else await alertTeam(db, lead);
       actions.push(`retried alert for ${lead.ref}`);
     }
-    const sheet = await flushSheetQueue(db);
-    if (sheet.sent || sheet.failed) actions.push(`sheet: ${sheet.sent} sent${sheet.failed ? ", will retry" : ""}`);
     const hour = istHour(now);
     if (hour >= 9 && hour < 21) {
       for (const lead of await leadsNeedingNudge(db)) {
         await nudgeTeam(db, lead);
         actions.push(`nudged team about ${lead.ref}`);
       }
+      // Once a day: everyone's overdue tasks and the ones due today.
+      const reminded = await sendTaskDigests(db, now);
+      if (reminded) actions.push(`task reminders sent to ${reminded}`);
     }
 
     if (!settings.automationEnabled) return { ran: true, reason: "Automation is paused.", actions };

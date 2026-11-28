@@ -225,18 +225,31 @@ CREATE TABLE IF NOT EXISTS lead_notes (
 );
 CREATE INDEX IF NOT EXISTS lead_notes_lead ON lead_notes (lead_id, at);
 
--- Outbox for the Google Sheet copy: every change is queued here and delivered in order, with
--- retries, so a temporary Google outage never loses a row.
-CREATE TABLE IF NOT EXISTS sheet_outbox (
-  id         serial PRIMARY KEY,
-  ref        text NOT NULL,
-  action     text NOT NULL,
-  tab        text,
-  row        jsonb,
-  attempts   integer NOT NULL DEFAULT 0,
-  last_error text,
-  created_at timestamptz NOT NULL DEFAULT now()
+-- Follow-up tasks: the team's to-do list in /admin/tasks, optionally linked to a consultation
+-- request (deleting the request deletes its tasks too, for data erasure). due_at is an instant
+-- shown in India time; an all-day task is stored at 00:00 India time on its day.
+CREATE TABLE IF NOT EXISTS tasks (
+  id          uuid PRIMARY KEY,
+  lead_id     uuid REFERENCES leads(id) ON DELETE CASCADE,
+  title       text NOT NULL,
+  details     text NOT NULL DEFAULT '',
+  kind        text NOT NULL DEFAULT 'todo',
+  due_at      timestamptz,
+  due_all_day boolean NOT NULL DEFAULT true,
+  assigned_to text,
+  created_by  text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  done_at     timestamptz,
+  done_by     text
 );
+CREATE INDEX IF NOT EXISTS tasks_open_due ON tasks (due_at) WHERE done_at IS NULL;
+CREATE INDEX IF NOT EXISTS tasks_open_assignee ON tasks (assigned_to, due_at) WHERE done_at IS NULL;
+CREATE INDEX IF NOT EXISTS tasks_lead ON tasks (lead_id, done_at);
+
+-- The Google Sheet copy of consultation requests was removed: its delivery queue (copies of
+-- requests waiting to be sent to the Sheet) is dropped so no stray copy of personal data remains.
+DROP TABLE IF EXISTS sheet_outbox;
 
 CREATE TABLE IF NOT EXISTS audit_log (
   id      serial PRIMARY KEY,

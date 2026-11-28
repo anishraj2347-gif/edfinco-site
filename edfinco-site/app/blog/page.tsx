@@ -15,7 +15,7 @@ const DESCRIPTION =
   "Plain-English guides for Indian students and parents on education loans for studying abroad: collateral, co-borrowers, documents and cost planning.";
 
 export const metadata: Metadata = {
-  title: TITLE,
+  title: { absolute: TITLE }, // already ends in the brand: skip the root "· EdFinco" template
   description: DESCRIPTION,
   alternates: { canonical: "/blog" },
   openGraph: { title: TITLE, description: DESCRIPTION, url: "/blog", type: "website" },

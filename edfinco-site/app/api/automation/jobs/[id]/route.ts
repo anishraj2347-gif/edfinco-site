@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { siteImageAlt } from "@/lib/blog-images";
 import { config } from "@/lib/server/config";
 import { getDb } from "@/lib/server/db";
+import { LOCAL_ORIGIN_RE } from "@/lib/server/dev-writer";
 import { bearer, json, methodNotAllowed } from "@/lib/server/http";
 import { authJob, MAX_SUBMISSIONS } from "@/lib/server/jobs";
 import { existingTitles, getPostById } from "@/lib/server/posts";
@@ -46,6 +47,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       : null,
   };
 
+  // Where to send the result: the configured site address. On a development laptop, the same local
+  // server the job was fetched from instead, in case it isn't on the port APP_URL names. (Never in
+  // production: there the address must not depend on request headers.)
+  const base = !config.isProd && LOCAL_ORIGIN_RE.test(request.nextUrl.origin) ? request.nextUrl.origin : config.appUrl;
+
   return json({
     ok: true,
     job: { id: job.id, kind: job.kind, publishDate: brief.publishDate, submissionsLeft: MAX_SUBMISSIONS - job.submissions },
@@ -58,8 +64,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       feedback: brief.feedback,
       currentDraft: brief.currentDraft,
     },
-    submitUrl: `${config.appUrl}/api/automation/jobs/${job.id}/result`,
-    failUrl: `${config.appUrl}/api/automation/jobs/${job.id}/fail`,
+    submitUrl: `${base}/api/automation/jobs/${job.id}/result`,
+    failUrl: `${base}/api/automation/jobs/${job.id}/fail`,
   });
 }
 

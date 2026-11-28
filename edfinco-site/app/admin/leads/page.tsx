@@ -3,13 +3,47 @@ import { after, connection } from "next/server";
 import AdminBar from "@/components/AdminBar";
 import { requireStaff } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
-import { LEAD_STAGE_LABEL, LEAD_STATUS_LABEL, LEAD_STATUSES, leadCounts, listLeads, PAGE_SIZE } from "@/lib/server/leads";
-import { sheetsConfigured } from "@/lib/server/config";
-import { pendingSheetChanges, sheetEnabled } from "@/lib/server/sheets";
+import {
+  LEAD_STAGE_LABEL,
+  LEAD_STATUS_LABEL,
+  LEAD_STATUSES,
+  leadCounts,
+  listLeads,
+  OPEN_STATUSES,
+  PAGE_SIZE,
+  type LeadRow,
+} from "@/lib/server/leads";
 import { nameOf, people, rotationMembers } from "@/lib/server/staff";
 import { formatIst, relative } from "@/lib/server/schedule";
+import { bucketOf, formatDue, nextTaskByLead, TASK_KIND_LABEL, type TaskRow } from "@/lib/server/tasks";
 import { maybeTick } from "@/lib/server/tick";
 import styles from "../admin.module.css";
+
+/** The request's next open task (when + what), or a prompt to plan one while it's still open. */
+function NextFollowUp({ lead, task, now }: { lead: LeadRow; task: TaskRow | undefined; now: Date }) {
+  if (!task) {
+    return OPEN_STATUSES.includes(lead.status) && lead.stage !== "started" ? (
+      <Link href={`/admin/leads/${lead.id}#tasks`} className={styles.small}>
+        + Plan one
+      </Link>
+    ) : (
+      <span className={styles.small}>-</span>
+    );
+  }
+  const bucket = bucketOf(task, now);
+  const dueClass = bucket === "overdue" ? styles.dueOverdue : bucket === "today" ? styles.dueToday : styles.due;
+  return (
+    <>
+      <span className={dueClass}>
+        {bucket === "overdue" ? "Overdue · " : ""}
+        {task.due_at ? formatDue(task, now) : "No date"}
+      </span>
+      <div className={styles.small} style={{ marginTop: 4 }}>
+        {TASK_KIND_LABEL[task.kind] ?? "Task"}: {task.title.length > 60 ? `${task.title.slice(0, 60)}…` : task.title}
+      </div>
+    </>
+  );
+}
 
 const TABS: { key: string; label: string }[] = [
   { key: "open", label: "To do" },
@@ -19,9 +53,7 @@ const TABS: { key: string; label: string }[] = [
 ];
 
 const MESSAGES: Record<string, string> = {
-  deleted: "Request deleted (and removed from the Google Sheet).",
-  "sheet-synced": "All requests copied to the Google Sheet.",
-  "sheet-queued": "Copying to the Google Sheet started; anything that didn't go through is retried automatically.",
+  deleted: "Request deleted.",
 };
 
 export default async function LeadsPage({
@@ -41,7 +73,7 @@ export default async function LeadsPage({
   const db = await getDb();
   const counts = await leadCounts(db);
   const { rows, total } = await listLeads(db, { status, q: search, assigned: mine ? staff.email : "", page });
-  const sheetPending = await pendingSheetChanges(db);
+  const nextTasks = await nextTaskByLead(db, rows.map((l) => l.id));
   const ppl = await people(db);
   const rotation = await rotationMembers(db);
   after(() => maybeTick("leads visit"));
@@ -68,22 +100,13 @@ export default async function LeadsPage({
               reached the student.
             </p>
           </div>
-          <div className={styles.row}>
-            {staff.role === "admin" && (
-              <a href={exportHref} className={`btn ${styles.btnGhost} ${styles.btnSm}`}>
-                Export CSV
-              </a>
-            )}
-            {staff.role === "admin" && sheetEnabled() && (
-              <form action="/api/admin/leads/sync-sheet" method="post">
-                <button type="submit" className={`btn ${styles.btnGhost} ${styles.btnSm}`}>
-                  Copy all to Google Sheet
-                </button>
-              </form>
-            )}
-          </div>
+          {staff.role === "admin" && (
+            <a href={exportHref} className={`btn ${styles.btnGhost} ${styles.btnSm}`}>
+              Export CSV
+            </a>
+          )}
         </div>
-        <p className={styles.small} style={{ marginTop: -12, marginBottom: 4 }}>
+        <p className={styles.small} style={{ marginTop: -12, marginBottom: 16 }}>
           New requests go to:{" "}
           {rotation.length ? (
             <>
@@ -92,15 +115,6 @@ export default async function LeadsPage({
           ) : (
             <>the admins, unassigned (nobody has &ldquo;Gets new requests&rdquo; on{staff.role === "admin" ? <>: see <Link href="/admin/team">Team &amp; access</Link></> : ""})</>
           )}
-        </p>
-        <p className={styles.small} style={{ marginTop: 0, marginBottom: 16 }}>
-          Google Sheet:{" "}
-          {sheetsConfigured()
-            ? "connected, every request is copied automatically (tabs: Submitted, Partial)"
-            : sheetEnabled()
-              ? "local test mode, copied to .data/sheets/Submitted.csv and Partial.csv"
-              : "not connected yet (see the setup guide)"}
-          {sheetPending > 0 && ` · ${sheetPending} change${sheetPending === 1 ? "" : "s"} waiting to be copied`}
         </p>
         {msg && <p className={styles.flash}>{msg}</p>}
         {error && <p className={styles.flashError}>{error}</p>}
@@ -145,6 +159,7 @@ export default async function LeadsPage({
                     <th scope="col">Plan</th>
                     <th scope="col">Phone</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Next follow-up</th>
                     <th scope="col">Assigned</th>
                   </tr>
                 </thead>
@@ -182,6 +197,9 @@ export default async function LeadsPage({
                               <span className={`${styles.badge} ${styles[`stage_${l.stage}`] ?? ""}`}>{LEAD_STAGE_LABEL[l.stage]}</span>
                             </div>
                           )}
+                        </td>
+                        <td>
+                          <NextFollowUp lead={l} task={nextTasks.get(l.id)} now={now} />
                         </td>
                         <td className={styles.small}>{l.assigned_to ? nameOf(ppl.get(l.assigned_to), l.assigned_to) : "-"}</td>
                       </tr>

@@ -6,6 +6,7 @@ import { button, C, esc, layout, type Rendered } from "./email-templates";
 import { formatIst } from "./schedule";
 import { ROLE_LABEL, type Person, type Role } from "./staff";
 import { telHref, whatsappNumber, type LeadRow } from "./leads";
+import { formatDue, TASK_KIND_LABEL, type TaskWithLead } from "./tasks";
 
 const TEAM_FOOTER = (): string =>
   `You're receiving this because you have access to the EdFinco dashboard. These are personal details shared for this enquiry only: please don't forward them outside the team. <a href="${esc(`${config.appUrl}/admin/leads`)}" style="color:${C.emerald}">All consultation requests</a>`;
@@ -136,6 +137,76 @@ ${leadTable(lead, assignee)}`,
     { header: "EdFinco · Consultation requests", footerHtml: TEAM_FOOTER() }
   );
   return { subject, html, text: `Still not contacted.\n\n${textVersion(lead, assignee)}` };
+}
+
+// ---------- Tasks ----------
+
+const TASKS_FOOTER = (): string =>
+  `You're receiving this because you have access to the EdFinco dashboard. Task notes can include personal details: please don't forward them outside the team. <a href="${esc(`${config.appUrl}/admin/tasks`)}" style="color:${C.emerald}">All tasks</a>`;
+
+/** One task as a block of HTML: type, title, due date, notes and the request it belongs to. */
+function taskBlock(t: TaskWithLead, now: Date, overdue: boolean): string {
+  const due = t.due_at ? formatDue(t, now) : "No due date";
+  const lead = t.lead_id
+    ? `<div style="margin-top:4px;font-size:14px;color:${C.muted}">For <a href="${esc(`${config.appUrl}/admin/leads/${t.lead_id}`)}" style="color:${C.emerald}">${esc(t.lead_name ?? "")} (${esc(t.lead_ref ?? "")})</a>${t.lead_phone ? ` · <a href="${esc(telHref(t.lead_phone))}" style="color:${C.emerald};font-weight:600">${esc(t.lead_phone)}</a>` : ""}</div>`
+    : "";
+  return `<div style="padding:10px 0;border-bottom:1px solid ${C.line}">
+<div style="font-size:15px;color:${C.ink}"><span style="display:inline-block;padding:1px 8px;margin-right:6px;border-radius:999px;background:#e6f2ef;color:${C.emerald};font-size:12px;font-weight:600">${esc(TASK_KIND_LABEL[t.kind] ?? "Task")}</span><a href="${esc(`${config.appUrl}/admin/tasks/${t.id}`)}" style="color:${C.ink};font-weight:600;text-decoration:none">${esc(t.title)}</a></div>
+<div style="margin-top:4px;font-size:14px;color:${overdue ? "#9b1c1c" : C.muted};font-weight:${overdue ? 700 : 400}">${overdue ? "Overdue · " : ""}${esc(due)}</div>
+${t.details ? `<div style="margin-top:4px;font-size:14px;color:${C.muted};white-space:pre-wrap">${esc(t.details.slice(0, 500))}</div>` : ""}
+${lead}
+</div>`;
+}
+
+function taskText(t: TaskWithLead, now: Date): string {
+  return `- [${TASK_KIND_LABEL[t.kind] ?? "Task"}] ${t.title} (${t.due_at ? formatDue(t, now) : "no due date"})${t.lead_id ? ` · ${t.lead_name} (${t.lead_ref}) ${t.lead_phone ?? ""}` : ""}\n  ${config.appUrl}/admin/tasks/${t.id}`;
+}
+
+/** Someone gave a team member a task. */
+export function taskAssignedEmail(task: TaskWithLead, assignee: Person, byName: string, now: Date): Rendered {
+  const due = task.due_at ? ` (due ${formatDue(task, now)})` : "";
+  const subject = `New task for you: ${task.title}${due}`;
+  const buttons = [
+    button(`${config.appUrl}/admin/tasks/${task.id}`, "Open the task"),
+    task.lead_phone && task.kind === "call" ? button(telHref(task.lead_phone), "Call now", false) : "",
+    task.lead_id ? button(`${config.appUrl}/admin/leads/${task.lead_id}`, "Open the request", false) : "",
+  ].join("");
+  const html = layout(
+    `${byName} gave you a task: ${task.title}`,
+    `<p style="margin:0 0 6px;font-size:18px;font-weight:700;color:${C.forest}">A task for you</p>
+<p style="margin:0 0 8px;font-size:15px;line-height:1.6"><strong>${esc(byName)}</strong> gave you this task${assignee.name ? `, ${esc(assignee.name)}` : ""}.</p>
+${taskBlock(task, now, false)}
+<div style="margin-top:16px">${buttons}</div>`,
+    { header: "EdFinco · Tasks", footerHtml: TASKS_FOOTER() }
+  );
+  return { subject, html, text: `${byName} gave you a task.\n\n${taskText(task, now)}\n` };
+}
+
+/** Once a morning: a person's overdue tasks and the ones due today. */
+export function taskDigestEmail(person: Person, overdue: TaskWithLead[], today: TaskWithLead[], now: Date): Rendered {
+  const parts = [today.length ? `${today.length} due today` : "", overdue.length ? `${overdue.length} overdue` : ""].filter(Boolean);
+  const subject = `Your tasks: ${parts.join(", ")}`;
+  const section = (title: string, list: TaskWithLead[], late: boolean) =>
+    list.length
+      ? `<p style="margin:18px 0 0;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${late ? "#9b1c1c" : C.muted}">${esc(title)} (${list.length})</p>
+${list.slice(0, 50).map((t) => taskBlock(t, now, late)).join("\n")}${list.length > 50 ? `<p style="font-size:14px;color:${C.muted}">…and ${list.length - 50} more.</p>` : ""}`
+      : "";
+  const html = layout(
+    `Good morning${person.name ? `, ${person.name}` : ""}. You have ${parts.join(" and ")}.`,
+    `<p style="margin:0 0 6px;font-size:18px;font-weight:700;color:${C.forest}">Good morning${person.name ? `, ${esc(person.name)}` : ""}</p>
+<p style="margin:0;font-size:15px;line-height:1.6">Here's what's on your list today: ${esc(parts.join(" and "))}.</p>
+${section("Overdue", overdue, true)}
+${section("Due today", today, false)}
+<div style="margin-top:18px">${button(`${config.appUrl}/admin/tasks`, "Open my tasks")}</div>`,
+    { header: "EdFinco · Tasks", footerHtml: TASKS_FOOTER() }
+  );
+  const text = [
+    `Your tasks: ${parts.join(", ")}.`,
+    overdue.length ? `\nOverdue:\n${overdue.map((t) => taskText(t, now)).join("\n")}` : "",
+    today.length ? `\nDue today:\n${today.map((t) => taskText(t, now)).join("\n")}` : "",
+    `\nAll your tasks: ${config.appUrl}/admin/tasks\n`,
+  ].join("\n");
+  return { subject, html, text };
 }
 
 /**

@@ -12,8 +12,8 @@
 //    hashed IP and per email; no IP stored; only a generic ok + reference is returned.
 //
 // What happens next: the team is emailed at once (Call / WhatsApp / Email buttons, Reply-To = the
-// student), the student gets a confirmation with their reference, the request is copied to the
-// Google Sheet ("Submitted" tab), and the team works it in /admin/leads.
+// student), the student gets a confirmation with their reference, and the team works it in
+// /admin/leads.
 import { after, type NextRequest } from "next/server";
 import { CONSULTATION } from "@/lib/content";
 import { audit } from "@/lib/server/audit";

@@ -64,19 +64,7 @@ export const config = {
   routineFireToken: env("ROUTINE_FIRE_TOKEN"),
   /** Shared secret for the scheduler tick (GitHub Actions / cron service → /api/automation/tick). */
   cronSecret: env("CRON_SECRET"),
-  /** Google Sheet copy of consultation requests (Apps Script web app in the owner's Sheet). */
-  sheetsWebhookUrl: sheetsUrl(),
-  sheetsWebhookSecret: env("SHEETS_WEBHOOK_SECRET"),
 } as const;
-
-// The Sheet URL receives the shared secret, so it may only be a Google Apps Script web app.
-function sheetsUrl(): string {
-  const url = env("SHEETS_WEBHOOK_URL");
-  return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url) ? url : "";
-}
-
-export const sheetsConfigured = (): boolean =>
-  Boolean(config.sheetsWebhookUrl && config.sheetsWebhookSecret.length >= 16);
 
 export const writerConfigured = (): boolean => Boolean(config.routineFireUrl && config.routineFireToken);
 export const emailConfigured = (): boolean => Boolean(config.resendApiKey);

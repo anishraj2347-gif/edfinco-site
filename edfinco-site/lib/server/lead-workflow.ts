@@ -18,14 +18,7 @@ import {
   type AlertContext,
 } from "./team-emails";
 import { assignLead, getLead, recordAlert, recordConfirmation, recordNudge, type LeadRow } from "./leads";
-import { flushSheetQueue, queueLeadSync } from "./sheets";
 import { adminRecipients, nameOf, personFor, pickAssignee, staffFor } from "./staff";
-
-/** Copy the request's current state to the Google Sheet (queued + delivered, retried by the tick). */
-export async function syncSheet(db: Db, lead: LeadRow): Promise<void> {
-  await queueLeadSync(db, lead);
-  await flushSheetQueue(db);
-}
 
 /** Assigns an unassigned request to the next person in the rotation (if anyone is in it). */
 async function ensureAssignee(db: Db, lead: LeadRow): Promise<LeadRow> {
@@ -60,7 +53,6 @@ export async function alertTeam(db: Db, input: LeadRow): Promise<void> {
     const confirmed = await sendEmail({ to: [lead.email], ...leadConfirmationEmail(lead), replyTo: SITE.email });
     if (confirmed.ok) await recordConfirmation(db, lead.id);
   }
-  await syncSheet(db, lead);
 }
 
 /** A student who gave contact details + consent but left before step 2: assign + tell that person. */
@@ -70,7 +62,6 @@ export async function alertPartial(db: Db, input: LeadRow): Promise<void> {
   const sent = await sendEmail({ to, ...partialLeadEmail(lead, ctx), replyTo: lead.email });
   await recordAlert(db, lead.id, sent.ok);
   await audit(db, "system", sent.ok ? "partial_lead_alert_sent" : "partial_lead_alert_failed", null, { ref: lead.ref, to });
-  await syncSheet(db, lead);
 }
 
 /** Someone assigned the request to a colleague: email the new assignee. */

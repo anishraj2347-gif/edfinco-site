@@ -17,10 +17,11 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPost(slug);
-  if (!post) return { title: "Article not found | EdFinco", robots: { index: false } };
+  // Absolute titles: these already end in the brand, so the root "· EdFinco" template must not add it again.
+  if (!post) return { title: { absolute: "Article not found | EdFinco" }, robots: { index: false } };
   const title = `${post.title} | EdFinco`;
   return {
-    title,
+    title: { absolute: title },
     description: post.description,
     alternates: { canonical: `/blog/${post.slug}` },
     openGraph: {

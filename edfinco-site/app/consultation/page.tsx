@@ -11,7 +11,7 @@ import styles from "./consultation.module.css";
 const c = CONSULTATION;
 
 export const metadata: Metadata = {
-  title: c.seo.title,
+  title: { absolute: c.seo.title }, // already ends in the brand: skip the root "· EdFinco" template
   description: c.seo.description,
   alternates: { canonical: "/consultation" },
   openGraph: {

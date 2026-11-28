@@ -887,8 +887,8 @@ export const PRIVACY: LegalPageContent = {
     {
       heading: `Service providers`,
       body: [
-        `We use service providers to run this website and handle your enquiry: website hosting, a database, email delivery, and a Google Sheet our team uses to follow up on consultation requests.`,
-        `[Owner action required: name each provider (for example Google for Google Sheets, Resend for email, Neon for the database and your hosting company), where they store data, and the safeguards in place.]`,
+        `We use service providers to run this website and handle your enquiry: website hosting, a database and email delivery.`,
+        `[Owner action required: name each provider (for example Resend for email, Neon for the database and your hosting company), where they store data, and the safeguards in place.]`,
       ],
     },
     {

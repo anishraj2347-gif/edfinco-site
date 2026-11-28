@@ -7,6 +7,7 @@
 import type { Db } from "./db";
 import { config } from "./config";
 import { audit } from "./audit";
+import { unassignOpenTasks } from "./tasks";
 
 export type Role = "admin" | "team";
 export type StaffStatus = "pending" | "active" | "rejected" | "removed";
@@ -168,6 +169,7 @@ export async function removeStaff(db: Db, email: string, by: Staff): Promise<boo
   if (!rows.length) return false;
   await db.query(`DELETE FROM admin_sessions WHERE email = $1`, [e]);
   await db.query(`DELETE FROM staff_passwords WHERE email = $1`, [e]);
+  await unassignOpenTasks(db, e); // their open tasks show under "Unassigned" for someone else to pick up
   await audit(db, by.email, "staff_removed", null, { email: e });
   return true;
 }

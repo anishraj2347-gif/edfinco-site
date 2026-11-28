@@ -6,6 +6,7 @@ export const LIMITS = {
   name: 100,
   email: 254,
   phone: 20,
+  destination: 60,
   intake: 60,
   coBorrower: 60,
   message: 2000,
@@ -16,6 +17,8 @@ export const MAX_BODY_BYTES = 10_000;
 // Conservative, non-catastrophic checks (no ReDoS); the team verifies details on the call.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9+()\-.\s]{6,20}$/;
+/** PHONE_RE for an HTML pattern attribute (browsers compile it with the v flag, so ( ) - are escaped). */
+export const PHONE_PATTERN = String.raw`[0-9+\(\)\-.\s]{6,20}`;
 
 const isString = (v: unknown): v is string => typeof v === "string";
 
@@ -86,4 +89,46 @@ export function parsePlan(
     coBorrower.length <= LIMITS.coBorrower &&
     message.length <= LIMITS.message;
   return ok ? { destination, studyLevel, intake, coBorrower, message } : null;
+}
+
+export interface LeadEdit {
+  studentName: string;
+  email: string;
+  phone: string;
+  destination: string;
+  studyLevel: string;
+  intake: string;
+  coBorrower: string;
+  message: string;
+}
+
+/**
+ * The team correcting or completing a request in /admin/leads/[id]. Contact details stay required
+ * (every request has them from step 1); the study plans may be left blank for an incomplete one.
+ * Destination is free text (the student may be going somewhere the form doesn't list). A study
+ * level outside the form's list is accepted only when it is the value already saved.
+ */
+export function parseLeadEdit(form: URLSearchParams, currentStudyLevel: string): { value: LeadEdit } | { error: string } {
+  const get = (k: string, keepNewlines = false) => clean(form.get(k) ?? "", keepNewlines);
+  const v: LeadEdit = {
+    studentName: get("studentName"),
+    email: get("email").toLowerCase(),
+    phone: get("phone"),
+    destination: get("destination"),
+    studyLevel: get("studyLevel"),
+    intake: get("intake"),
+    coBorrower: get("coBorrower"),
+    message: get("message", true),
+  };
+  if (!v.studentName || v.studentName.length > LIMITS.name) return { error: `Enter the student's name (up to ${LIMITS.name} characters).` };
+  if (!v.email || v.email.length > LIMITS.email || !EMAIL_RE.test(v.email)) return { error: "Enter a valid email address." };
+  if (!PHONE_RE.test(v.phone)) return { error: "Enter a valid phone number (6 to 20 digits, spaces, +, - or brackets)." };
+  if (v.destination.length > LIMITS.destination) return { error: `Keep the destination under ${LIMITS.destination} characters.` };
+  if (v.studyLevel && !CONSULTATION_STUDY_LEVELS.includes(v.studyLevel) && v.studyLevel !== currentStudyLevel) {
+    return { error: "Choose a study level from the list." };
+  }
+  if (v.intake.length > LIMITS.intake) return { error: `Keep the intake under ${LIMITS.intake} characters.` };
+  if (v.coBorrower.length > LIMITS.coBorrower) return { error: `Keep the co-borrower under ${LIMITS.coBorrower} characters.` };
+  if (v.message.length > LIMITS.message) return { error: `Keep the message under ${LIMITS.message} characters.` };
+  return { value: v };
 }

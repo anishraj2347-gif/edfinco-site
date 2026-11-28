@@ -4,14 +4,17 @@
 // .data/dev-fires/; this script picks them up, fetches the job exactly like the routine does,
 // and submits a clearly-labelled [Test] draft (or a revision).
 //
-//   node scripts/dev-worker.mjs           process every waiting job
-//   node scripts/dev-worker.mjs --bad     first submit an invalid draft (tests the 422 path)
+//   node scripts/dev-worker.mjs                              process every waiting job
+//   node scripts/dev-worker.mjs --url http://localhost:3001  ...on a site that isn't on port 3000
+//   node scripts/dev-worker.mjs --bad                        first submit an invalid draft (tests the 422 path)
+// (The Claude writer page shows the exact command for the running site and can run it for you.)
 //
 // Never used in production: there the real Claude routine (automation/routine-prompt.md) runs.
 import fs from "node:fs";
 import path from "node:path";
 
-const APP_URL = (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+const urlAt = process.argv.indexOf("--url");
+const APP_URL = ((urlAt > -1 && process.argv[urlAt + 1]) || process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
 const DIR = path.join(process.cwd(), ".data", "dev-fires");
 const BAD_FIRST = process.argv.includes("--bad");
 const DISCLAIMER =

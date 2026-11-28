@@ -10,7 +10,9 @@ Resend email · a Claude Code routine on Claude Pro for the blog writer · Lexen
 
 - **Public site:** home, about, consultation (two-step form), blog, legal pages.
 - **Consultation requests:** stored in the database, assigned in turn to a team member who is
-  emailed at once, copied to a Google Sheet ("Submitted" / "Partial"), worked in `/admin/leads`.
+  emailed at once, worked in `/admin/leads` (details can be corrected there; Export CSV for Excel).
+- **Tasks (`/admin/tasks`):** follow-ups and to-dos with due dates, owners and a morning reminder
+  email, optionally linked to a consultation request (shown in its Follow-ups card and history).
 - **Blog automation:** Claude drafts each post, an admin approves it by email or in `/admin`
   (or requests changes), and only approved posts go live at the chosen time.
 - **Dashboard (`/admin`):** consultation requests, blog, team & access (main-admin approval),
@@ -24,8 +26,7 @@ npm run dev            # http://localhost:3000
 ```
 
 No accounts are needed locally: an embedded database lives in `.data/pglite`, emails are saved to
-`.data/outbox/`, the Google Sheet is written to `.data/sheets/*.csv`, and
-`node scripts/dev-worker.mjs` plays the Claude writer. Create `.env.local` from `.env.example` and set
+`.data/outbox/`, and `node scripts/dev-worker.mjs` plays the Claude writer. Create `.env.local` from `.env.example` and set
 at least `MAIN_ADMIN_EMAILS` (any address), `ADMIN_PASSWORD` (10+ characters, to sign in) and
 `CRON_SECRET`. `.env.local` and `.data/` are git-ignored.
 
@@ -50,7 +51,7 @@ before launch. Service how-tos are in `docs/blog-automation-setup.md`.
 | Security headers / CSP | `next.config.ts`, `proxy.ts` |
 | Database schema | `lib/server/schema.ts` (created automatically on first request) |
 | Consultation requests | `app/api/consultation/*`, `lib/server/leads.ts`, `lib/server/lead-workflow.ts` |
-| Google Sheet | `lib/server/sheets.ts`, `automation/google-sheet-apps-script.gs` |
+| Tasks (follow-ups) | `app/admin/tasks/*`, `lib/server/tasks.ts`, `lib/server/task-workflow.ts`, `components/TaskItem.tsx` |
 | Blog automation | `lib/server/tick.ts`, `jobs.ts`, `workflow.ts`, `writer-instructions.ts`, `post-checks.ts` |
 | Claude writer prompt | `automation/routine-prompt.md` |
 | Sign-in and roles | `lib/server/auth.ts`, `lib/server/staff.ts` |

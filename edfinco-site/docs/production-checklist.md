@@ -17,7 +17,7 @@ Detailed how-tos for each service: `docs/blog-automation-setup.md`.
 | **Neon** (neon.com) | The Postgres database (blog posts, consultation requests, team, settings) | Free plan, no card (1 GB, 100 compute-hours a month; it sleeps when idle and wakes in about a second) |
 | **Resend** + access to **edfinco.com DNS** | Sends all emails (approvals, team alerts, student confirmations) | Free plan (3,000 emails/month) |
 | **Claude Pro** (claude.ai) | The blog writer: a Claude Code routine on the client's own plan | Included in Pro; no API key |
-| **Google account** (hello@edfinco.com) | The Google Sheet copy of consultation requests, and the uptime script (`automation/uptime-apps-script.gs`): keep-awake every 5 minutes, the hourly check, and a "site is down" email | Free |
+| **Google account** (hello@edfinco.com) | The uptime script (`automation/uptime-apps-script.gs`): keep-awake every 5 minutes, the hourly check, and a "site is down" email | Free |
 
 ## 2. Environment variables (Render → web service → Environment)
 
@@ -33,8 +33,6 @@ Detailed how-tos for each service: `docs/blog-automation-setup.md`.
 | `SECRETS_KEY` | For the blog | A different generated secret (command below); encrypts the writer token saved in /admin/writer (never reuse `CRON_SECRET`) |
 | `ROUTINE_FIRE_URL` | For the blog | claude.ai/code/routines → the writer routine → API trigger URL |
 | `ROUTINE_FIRE_TOKEN` | For the blog | The token shown once when adding that API trigger |
-| `SHEETS_WEBHOOK_URL` | For the Sheet | The Apps Script web app URL (`https://script.google.com/macros/s/…/exec`) |
-| `SHEETS_WEBHOOK_SECRET` | For the Sheet | A long random secret, also pasted into the Apps Script `SECRET` line |
 
 Generate each secret with:
 `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
@@ -62,23 +60,22 @@ Generate each secret with:
    new site answers on the domain, unpublish the old Google Site. Do it only once section 4 below
    is complete.
 6. **Email:** verify `edfinco.com` in Resend (DNS records), set `RESEND_API_KEY` + `EMAIL_FROM`.
-7. **Sign in:** `https://www.edfinco.com/admin` → main admin email → link in the inbox.
-   *Dashboard → Blog → System check* should show ✓ for everything set so far.
+7. **Sign in:** `https://www.edfinco.com/admin` → main admin email → the `ADMIN_PASSWORD` value,
+   then set your own password in *My details*. *Dashboard → Blog → System check* should show ✓ for
+   everything set so far.
 8. **My details:** click your email in the top bar and add your name and phone.
 9. **Team:** *Team & access* → add each team member (name, email, phone; *Team* role). New
    consultation requests are assigned to them in turn.
-10. **Google Sheet:** follow "Google Sheet" in `docs/blog-automation-setup.md`, set the two
-   variables, redeploy, then *Consultation requests → Copy all to Google Sheet*.
-11. **Claude writer:** in claude.ai create the environment (Custom network: `www.edfinco.com`),
+10. **Claude writer:** in claude.ai create the environment (Custom network: `www.edfinco.com`),
     the routine (prompt in `automation/routine-prompt.md`) and its API trigger; set the two
     variables; redeploy. If the site isn't on `https://www.edfinco.com`, change that address in
     the routine prompt.
-12. **Hourly check:** done by the uptime script (step 4) once its `CRON_SECRET` property is set; its
+11. **Hourly check:** done by the uptime script (step 4) once its `CRON_SECRET` property is set; its
     *Executions* page shows "Scheduler ran" every hour.
-13. **Blog:** *Dashboard → Blog* → set the posting time and email lead time → *Turn automation on*
+12. **Blog:** *Dashboard → Blog* → set the posting time and email lead time → *Turn automation on*
     → optionally *Write the next draft now* to receive the first approval email.
-14. **End-to-end test:** submit the consultation form → the assigned team member gets the email →
-    the request appears in the dashboard and the Sheet. Then delete the test request.
+13. **End-to-end test:** submit the consultation form → the assigned team member gets the email →
+    the request appears in the dashboard. Then delete the test request.
 
 ## 4. Before launch: content and legal (owner / lawyer)
 
@@ -110,8 +107,9 @@ They're business and legal decisions, not code.
   subscription lapsed), the website retries and emails a "writer problem". The routine API trigger is
   an Anthropic beta: if it changes, the fallback is GitHub Actions with `claude setup-token`
   (see `docs/blog-automation-setup.md` → Troubleshooting).
-- **Data:** the Google Sheet and *Export CSV* are extra copies of the consultation requests.
-  Data-erasure requests: delete the request in the dashboard (it's removed from the Sheet too).
+- **Data:** files saved with *Export CSV* are extra copies of the consultation requests.
+  Data-erasure requests: delete the request in the dashboard (its notes and follow-up tasks go
+  with it) and delete any exported CSV files that contain it.
 
 ## 6. Security summary (for the client's IT)
 
@@ -119,9 +117,10 @@ They're business and legal decisions, not code.
 - No secrets in the browser; every key is a server-side environment variable.
 - Same-origin checks on every form and admin action; no CORS; request size limits; rate limits on
   sign-in, review links and the consultation form; bot trap; no IP addresses stored.
-- Passwordless sign-in (single-use 15-minute links), HttpOnly + Secure + SameSite session cookies
-  (`__Host-` prefix), roles re-checked on every request, main-admin approval for new users.
-- All tokens (sign-in, approval links, writer jobs, sessions) are random and stored only as hashes.
+- Email + password sign-in (salted scrypt hashes, rate-limited), HttpOnly + Secure + SameSite
+  session cookies (`__Host-` prefix), roles re-checked on every request, main-admin approval for
+  new users.
+- All tokens (approval links, writer jobs, sessions) are random and stored only as hashes.
 - Every database query is parameterised; blog Markdown never renders raw HTML; spreadsheet
-  formula injection is neutralised in the CSV export and the Google Sheet.
+  formula injection is neutralised in the CSV export.
 - `npm audit`: 0 known vulnerabilities at handover.

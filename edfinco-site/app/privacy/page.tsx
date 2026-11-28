@@ -4,7 +4,7 @@ import LegalPageView from "@/components/LegalPageView";
 import { PRIVACY } from "@/lib/content";
 
 export const metadata: Metadata = {
-  title: PRIVACY.seo.title,
+  title: { absolute: PRIVACY.seo.title }, // already ends in the brand: skip the root "· EdFinco" template
   description: PRIVACY.seo.description,
   alternates: { canonical: "/privacy" },
   openGraph: {

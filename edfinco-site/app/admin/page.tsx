@@ -3,7 +3,7 @@ import { after, connection } from "next/server";
 import AdminBar from "@/components/AdminBar";
 import StatusBadge from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/server/auth";
-import { config, emailConfigured, sheetsConfigured } from "@/lib/server/config";
+import { config, emailConfigured } from "@/lib/server/config";
 import { writerStatus } from "@/lib/server/writer-connection";
 import { getDb } from "@/lib/server/db";
 import { recentAudit } from "@/lib/server/audit";
@@ -81,11 +81,6 @@ export default async function AdminDashboard({
       label: "Scheduler secret",
       ok: Boolean(config.cronSecret),
       detail: config.cronSecret ? "set" : "not set (CRON_SECRET), so the hourly check can't run",
-    },
-    {
-      label: "Google Sheet",
-      ok: sheetsConfigured() || local,
-      detail: sheetsConfigured() ? "connected" : local ? "local CSV files (.data/sheets)" : "not connected (SHEETS_WEBHOOK_URL / SECRET)",
     },
   ];
   const error = typeof q.error === "string" ? q.error.slice(0, 200) : undefined;

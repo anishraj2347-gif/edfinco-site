@@ -132,6 +132,58 @@ export async function finishJob(db: Db, id: string): Promise<void> {
   await db.query(`UPDATE jobs SET status = 'done', finished_at = now(), token_hash = NULL WHERE id = $1`, [id]);
 }
 
+// ---------- Activity (shown on /admin/writer) ----------
+
+/** A writer job with the post it was for (no token data). */
+export interface JobActivity {
+  id: string;
+  post_id: string;
+  kind: JobKind;
+  status: JobStatus;
+  attempts: number;
+  fired_at: Date | null;
+  finished_at: Date | null;
+  session_url: string | null;
+  last_error: string | null;
+  created_at: Date;
+  post_title: string;
+  post_topic: string | null;
+}
+
+/** The most recent writer jobs, newest first. */
+export function recentJobs(db: Db, limit = 15): Promise<JobActivity[]> {
+  return db.query<JobActivity>(
+    `SELECT j.id, j.post_id, j.kind, j.status, j.attempts, j.fired_at, j.finished_at, j.session_url, j.last_error,
+            j.created_at, p.title AS post_title, p.topic AS post_topic
+     FROM jobs j JOIN posts p ON p.id = j.post_id
+     ORDER BY COALESCE(j.fired_at, j.created_at) DESC LIMIT $1`,
+    [limit]
+  );
+}
+
+/** Drafts delivered / failed in the last 30 days, and when the writer last delivered one. */
+export async function jobStats(db: Db): Promise<{ delivered: number; failed: number; lastDelivered: Date | null }> {
+  const rows = await db.query<{ delivered: number; failed: number; last_delivered: Date | null }>(
+    `SELECT count(*) FILTER (WHERE status = 'done' AND created_at > now() - interval '30 days')::int AS delivered,
+            count(*) FILTER (WHERE status = 'failed' AND created_at > now() - interval '30 days')::int AS failed,
+            max(finished_at) FILTER (WHERE status = 'done') AS last_delivered
+     FROM jobs`
+  );
+  const r = rows[0];
+  return { delivered: r?.delivered ?? 0, failed: r?.failed ?? 0, lastDelivered: r?.last_delivered ?? null };
+}
+
+/** Local development only: job tickets waiting in .data/dev-fires/ for scripts/dev-worker.mjs. */
+export function devQueueSize(): number {
+  if (config.isProd) return 0;
+  const dir = path.join(process.cwd(), ".data", "dev-fires");
+  try {
+    return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).length;
+  } catch {
+    return 0;
+  }
+}
+
 export async function failJob(db: Db, id: string, reason: string): Promise<void> {
   await db.query(
     `UPDATE jobs SET status = 'failed', finished_at = now(), token_hash = NULL, last_error = $2 WHERE id = $1`,
