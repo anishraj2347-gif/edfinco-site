@@ -41,6 +41,17 @@ async function createDb(): Promise<Db> {
       connect_timeout: 10,
       ssl: sslMode(config.databaseUrl),
       onnotice: () => {},
+      // postgres.js JSON.stringify()s every json/jsonb parameter, so the JSON strings this app
+      // passes were stored as JSON *strings* ("[]" instead of []). Send strings as they are, as
+      // PGlite does.
+      types: {
+        json: {
+          to: 114,
+          from: [114, 3802],
+          serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)),
+          parse: (x: string) => JSON.parse(x),
+        },
+      },
     });
     return {
       async query<T>(text: string, params: unknown[] = []): Promise<T[]> {

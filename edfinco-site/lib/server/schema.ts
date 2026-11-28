@@ -260,5 +260,23 @@ CREATE TABLE IF NOT EXISTS audit_log (
   details jsonb
 );
 
+-- Repair JSON written twice-encoded by the postgres.js driver before lib/server/db.ts sent JSON
+-- strings as they are: the JSON string "[]" becomes the array []. None of these columns ever
+-- holds a plain string, so only double-encoded values match. Also repairs restored old backups.
+UPDATE posts SET tags = (tags #>> '{}')::jsonb
+  WHERE jsonb_typeof(tags) = 'string' AND (tags #>> '{}') IS JSON;
+UPDATE posts SET sources = (sources #>> '{}')::jsonb
+  WHERE jsonb_typeof(sources) = 'string' AND (sources #>> '{}') IS JSON;
+UPDATE posts SET checks = (checks #>> '{}')::jsonb
+  WHERE jsonb_typeof(checks) = 'string' AND (checks #>> '{}') IS JSON;
+UPDATE post_versions SET tags = (tags #>> '{}')::jsonb
+  WHERE jsonb_typeof(tags) = 'string' AND (tags #>> '{}') IS JSON;
+UPDATE post_versions SET sources = (sources #>> '{}')::jsonb
+  WHERE jsonb_typeof(sources) = 'string' AND (sources #>> '{}') IS JSON;
+UPDATE post_versions SET checks = (checks #>> '{}')::jsonb
+  WHERE jsonb_typeof(checks) = 'string' AND (checks #>> '{}') IS JSON;
+UPDATE audit_log SET details = (details #>> '{}')::jsonb
+  WHERE jsonb_typeof(details) = 'string' AND (details #>> '{}') IS JSON;
+
 COMMIT;
 `;
