@@ -55,13 +55,18 @@ export function isSameOrigin(request: NextRequest): boolean {
  * Vercel overwrites X-Forwarded-For, so its first entry is the visitor there.
  */
 export function clientIp(request: NextRequest): string {
+  return clientIpFrom(request.headers);
+}
+
+/** clientIp for server components, which read the request headers through next/headers. */
+export function clientIpFrom(headers: { get(name: string): string | null }): string {
   if (config.onRender) {
-    const cf = request.headers.get("cf-connecting-ip");
+    const cf = headers.get("cf-connecting-ip");
     if (cf) return cf.trim().slice(0, 64);
   }
-  const fwd = request.headers.get("x-forwarded-for");
+  const fwd = headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim().slice(0, 64);
-  return (request.headers.get("x-real-ip") ?? "unknown").slice(0, 64);
+  return (headers.get("x-real-ip") ?? "unknown").slice(0, 64);
 }
 
 export function bearer(request: NextRequest): string | null {

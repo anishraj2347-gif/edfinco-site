@@ -66,22 +66,61 @@ export function isLive(p: PostRow, now: Date = new Date()): boolean {
 const one = <T>(rows: T[]): T | null => rows[0] ?? null;
 
 // ---------- Public reads ----------
+//
+// Visitors and search-engine crawlers read the blog from an in-memory copy of the approved posts
+// (live and scheduled), so page views don't wake the database. The free Neon database sleeps when
+// idle, and its monthly compute allowance only lasts if it isn't woken for every page view.
+// Every change to a post below clears the copy at once (one server runs the site); the hourly tick
+// re-reads it while the database is awake anyway, and it expires after 75 minutes regardless.
+// Go-live times are checked on each read, so a scheduled post still appears at its exact time.
 
-export function listLive(db: Db): Promise<PostRow[]> {
-  return db.query<PostRow>(
-    `SELECT ${COLS} FROM posts WHERE status = 'approved' AND publish_at <= now()
-     ORDER BY publish_at DESC, slug ASC`
-  );
+const PUBLIC_COPY_MS = 75 * 60_000;
+const publicCopy = globalThis as unknown as {
+  __edfincoApprovedPosts?: { at: number; rows: Promise<PostRow[]> };
+};
+
+/** Drops the in-memory copy of approved posts, so the next public read gets fresh rows. */
+export function forgetPublicPosts(): void {
+  publicCopy.__edfincoApprovedPosts = undefined;
+}
+
+function approvedPosts(db: Db, fresh = false): Promise<PostRow[]> {
+  const copy = publicCopy.__edfincoApprovedPosts;
+  if (!fresh && copy && Date.now() - copy.at < PUBLIC_COPY_MS) return copy.rows;
+  const entry = {
+    at: Date.now(),
+    rows: db.query<PostRow>(
+      `SELECT ${COLS} FROM posts WHERE status = 'approved' AND publish_at IS NOT NULL
+       ORDER BY publish_at DESC, slug ASC`
+    ),
+  };
+  publicCopy.__edfincoApprovedPosts = entry;
+  // A failed read is not kept: the next request tries the database again.
+  entry.rows.catch(() => {
+    if (publicCopy.__edfincoApprovedPosts === entry) publicCopy.__edfincoApprovedPosts = undefined;
+  });
+  return entry.rows;
+}
+
+/** Re-reads the approved posts into the in-memory copy (the scheduler tick calls this). */
+export async function refreshPublicPosts(db: Db): Promise<void> {
+  await approvedPosts(db, true);
+}
+
+export async function listLive(db: Db): Promise<PostRow[]> {
+  const now = new Date();
+  return (await approvedPosts(db)).filter((p) => isLive(p, now));
 }
 
 export async function getLiveBySlug(db: Db, slug: string): Promise<PostRow | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 90) return null;
-  return one(
-    await db.query<PostRow>(
-      `SELECT ${COLS} FROM posts WHERE slug = $1 AND status = 'approved' AND publish_at <= now()`,
-      [slug]
-    )
-  );
+  return (await listLive(db)).find((p) => p.slug === slug) ?? null;
+}
+
+/** Clears the public copy after a write and passes the write's result through. */
+function changed<T>(result: T): T {
+  forgetPublicPosts();
+  return result;
 }
 
 // ---------- Admin reads ----------
@@ -141,6 +180,9 @@ export function versionsOf(db: Db, id: string): Promise<VersionRow[]> {
 }
 
 // ---------- Writes ----------
+// Any write that can add, change or remove an APPROVED post must return through changed(), so the
+// public copy above is cleared. The rest only touch drafts (their WHERE clauses exclude approved
+// posts), which the public site never shows.
 
 export async function createPostForSlot(
   db: Db,
@@ -274,7 +316,7 @@ export async function approve(db: Db, id: string, version: number, actor: string
       [id, version, actor.slice(0, 200)]
     )
   );
-  return p;
+  return changed(p);
 }
 
 export async function publishNow(db: Db, id: string, actor: string): Promise<PostRow | null> {
@@ -289,7 +331,7 @@ export async function publishNow(db: Db, id: string, actor: string): Promise<Pos
       [id, actor.slice(0, 200)]
     )
   );
-  return p;
+  return changed(p);
 }
 
 export async function startRevision(db: Db, id: string, version: number, feedback: string): Promise<PostRow | null> {
@@ -321,29 +363,33 @@ export async function reject(db: Db, id: string, mode: "skip" | "replace"): Prom
   if (p) {
     await db.query(`UPDATE jobs SET status = 'cancelled' WHERE post_id = $1 AND status IN ('queued', 'fired')`, [id]);
   }
-  return p;
+  return changed(p);
 }
 
 /** Approved but not live yet → back to waiting for approval. */
 export async function withdraw(db: Db, id: string): Promise<PostRow | null> {
-  return one(
-    await db.query<PostRow>(
-      `UPDATE posts SET status = 'pending_review', approved_at = NULL, approved_by = NULL, updated_at = now()
-       WHERE id = $1 AND status = 'approved' AND publish_at > now()
-       RETURNING ${COLS}`,
-      [id]
+  return changed(
+    one(
+      await db.query<PostRow>(
+        `UPDATE posts SET status = 'pending_review', approved_at = NULL, approved_by = NULL, updated_at = now()
+         WHERE id = $1 AND status = 'approved' AND publish_at > now()
+         RETURNING ${COLS}`,
+        [id]
+      )
     )
   );
 }
 
 /** Takes a live post off the website. */
 export async function unpublish(db: Db, id: string): Promise<PostRow | null> {
-  return one(
-    await db.query<PostRow>(
-      `UPDATE posts SET status = 'rejected', updated_at = now()
-       WHERE id = $1 AND status = 'approved' AND publish_at <= now()
-       RETURNING ${COLS}`,
-      [id]
+  return changed(
+    one(
+      await db.query<PostRow>(
+        `UPDATE posts SET status = 'rejected', updated_at = now()
+         WHERE id = $1 AND status = 'approved' AND publish_at <= now()
+         RETURNING ${COLS}`,
+        [id]
+      )
     )
   );
 }
@@ -375,7 +421,7 @@ export async function moveToSlot(db: Db, id: string, slot: Date): Promise<boolea
        WHERE id = $1 RETURNING id`,
       [id, slot.toISOString()]
     );
-    return rows.length > 0;
+    return changed(rows.length > 0);
   } catch {
     return false; // slot already taken (unique index)
   }

@@ -6,6 +6,7 @@ import AdminBar from "@/components/AdminBar";
 import { ChecksBox, PostPreview } from "@/components/PostPreview";
 import ReviewChat, { type ChatMessage } from "@/components/ReviewChat";
 import { getDb } from "@/lib/server/db";
+import { clientIpFrom } from "@/lib/server/http";
 import { isLive, lookupReviewToken, versionsOf, type PostRow } from "@/lib/server/posts";
 import { allow } from "@/lib/server/rate-limit";
 import { formatIst } from "@/lib/server/schedule";
@@ -25,7 +26,7 @@ export default async function ReviewPage({
   const { token } = await params;
   const q = await searchParams;
   const db = await getDb();
-  const ip = ((await headers()).get("x-forwarded-for") ?? "local").split(",")[0].trim();
+  const ip = clientIpFrom(await headers());
   const allowed = await allow(db, `review-view:${ip}`, 120, 3600);
   const found = allowed ? await lookupReviewToken(db, token) : null;
   const done = typeof q.done === "string" ? q.done : "";

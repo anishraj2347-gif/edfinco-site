@@ -48,6 +48,13 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The old Google Sites website's addresses, so existing links and search results still land.
+  async redirects() {
+    return [
+      { source: "/home", destination: "/", permanent: true },
+      { source: "/blogs", destination: "/blog", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

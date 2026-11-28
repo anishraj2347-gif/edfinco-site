@@ -1,6 +1,7 @@
-// The scheduler "tick". Called hourly by GitHub Actions (/api/automation/tick, with CRON_SECRET)
-// and opportunistically when people visit the blog or the dashboard, so the schedule keeps
-// running even if one trigger is late. A database lock makes concurrent ticks harmless.
+// The scheduler "tick". Called hourly by the Google Apps Script in automation/uptime-apps-script.gs
+// (or GitHub Actions) at /api/automation/tick with CRON_SECRET, and opportunistically when people
+// visit the blog or the dashboard, so the schedule keeps running even if one trigger is late.
+// A database lock makes concurrent ticks harmless.
 //
 // Each tick:
 //  1. retries writer jobs that failed to start or got stuck (gives up after 3 attempts),
@@ -22,6 +23,7 @@ import {
   hasOpenWork,
   moveToSlot,
   pipeline,
+  refreshPublicPosts,
   setPublishedNotified,
   setReminderSent,
   slotTaken,
@@ -41,7 +43,13 @@ export interface TickResult {
 
 const MIN = 60_000;
 
+// Visits ask the database "is a tick due?" at most once per 30 minutes per server, so page views
+// alone never keep the free database awake. The hourly scheduler is the main trigger.
+const VISIT_CHECK_GAP = 30 * MIN;
+const tickMemo = globalThis as unknown as { __edfincoTickCheckedAt?: number };
+
 export async function runTick(source: string): Promise<TickResult> {
+  tickMemo.__edfincoTickCheckedAt = Date.now();
   const db = await getDb();
   const lock = await db.query(
     `UPDATE settings SET tick_lock_until = now() + interval '3 minutes', last_tick_at = now()
@@ -149,11 +157,21 @@ export async function runTick(source: string): Promise<TickResult> {
     return { ran: true, actions };
   } finally {
     await db.query(`UPDATE settings SET tick_lock_until = NULL WHERE id = 1`);
+    // The database is awake now anyway: refresh the blog's in-memory copy, so visitors in the
+    // coming hour are served without waking it.
+    await refreshPublicPosts(db).catch((err) => console.error("[tick] blog copy refresh failed", err));
   }
 }
 
-/** Runs a tick if none ran in the last 10 minutes. Never throws (safe inside after()). */
+/**
+ * Runs a tick if none ran in the last 10 minutes. Checks the database at most once per 30 minutes
+ * per server. Never throws (safe inside after()).
+ */
 export async function maybeTick(source: string): Promise<void> {
+  const now = Date.now();
+  const last = tickMemo.__edfincoTickCheckedAt;
+  if (last && now - last < VISIT_CHECK_GAP) return;
+  tickMemo.__edfincoTickCheckedAt = now;
   try {
     const db = await getDb();
     const rows = await db.query<{ due: boolean }>(
