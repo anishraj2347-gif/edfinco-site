@@ -43,6 +43,8 @@ service and its Postgres database in Singapore. See **`docs/production-checklist
 every environment variable, go-live steps in order, and the content and legal items to finish
 before launch. Service how-tos are in `docs/blog-automation-setup.md`.
 
+The live site currently runs on our own server (nginx + pm2): see **`docs/server-setup.md`**.
+
 ## Where things are
 
 | Area | Files |
